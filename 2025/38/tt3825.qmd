@@ -1,0 +1,240 @@
+---
+title: "Tidy Tuesday: FIDE ratings"
+format: html
+---
+# Load packages
+```{r}
+#| echo: true
+#| output: false
+
+library(tidyverse)
+library(here)
+library(conflicted)
+library(maps)
+library(countries)
+library(patchwork)
+library(gt)
+library(sysfonts)
+library(showtext)
+library(ggtext)
+```
+
+
+# Data
+
+## Import
+```{r}
+fide_ratings_august <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2025/2025-09-23/fide_ratings_august.csv')
+fide_ratings_september <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2025/2025-09-23/fide_ratings_september.csv')
+```
+
+## Wrangle
+
+```{r}
+fide_ratings_august |> 
+    mutate(
+        fed = as_factor(fed),
+        sex = as_factor(sex),
+        title = as_factor(title),
+        wtitle = as_factor(wtitle),
+        otitle = as_factor(otitle)
+        )
+
+saveRDS(fide_ratings_august, file = here("data", "fide_ratings_august.rds"))
+
+```
+
+## Get world map data
+
+```{r}
+#| output: false
+#| echo: true
+#| warnings: false
+world_map <- map_data("world", wrap=c(-180,180)) |> 
+    rename(country = region) |> 
+    mutate(country = countries::country_name(
+        country, to = "ISO3"
+    ))
+
+```
+
+## Social Media Icons
+
+```{r}
+sysfonts::font_add(
+  family = "Font Awesome 7 Brands",
+  regular = here("fonts", "Font-Awesome-7-Brands-Regular-400.otf")
+)
+showtext::showtext_auto()
+
+github_icon <- "&#xf09b"
+github_username <- "schmid-b"
+bluesky_icon <- "&#xe6a3"
+bluesky_username <- "@pragmaticfool"
+
+
+social_caption <- glue::glue(
+  "<span style='font-family:\"Font Awesome 7 Brands\";'>{github_icon};</span>
+  <span style='color: #9999CC'>{github_username}</span> <span style='font-family:\"Font Awesome 7 Brands\";'>{bluesky_icon};</span> <span style='color: #9999CC'>{bluesky_username}</span>"
+  )
+```
+
+# Analysis
+
+## GMs by country
+
+### Count male
+```{r}
+count_freq_GM <- readRDS(file = here("data", "fide_ratings_august.rds")) |> 
+
+dplyr::filter(title == "GM") |> 
+    summarize(number = n_distinct(id), .by = fed) |> 
+    arrange(desc(number)) |> 
+    rename(country = fed)
+```
+
+and make a quick table
+
+```{r}
+table_GM <- count_freq_GM |> 
+    slice_head(n = 5) |> 
+    gt() |> 
+    cols_label(
+        country = "",
+        number = "Grand Masters \U2642"
+    ) |> 
+    tab_style(
+        style = cell_borders(sides = "all", weight = 0),
+        locations = list(cells_body(), cells_column_labels(), cells_column_spanners(), cells_title())
+    ) |> 
+        tab_options(
+    table.border.top.style = "hidden",
+    table.border.bottom.style = "hidden",
+    table_body.border.top.style = "hidden",
+    table_body.border.bottom.style = "hidden",
+    column_labels.border.top.style = "hidden",
+    column_labels.border.bottom.style = "hidden",
+    row_group.border.top.style = "hidden",
+    row_group.border.bottom.style = "hidden"
+  )
+```
+
+## Count female
+```{r}
+count_freq_WGM <- readRDS(file = here("data", "fide_ratings_august.rds")) |> 
+
+dplyr::filter(title == "WGM") |> 
+    summarize(number = n_distinct(id), .by = fed) |> 
+    arrange(desc(number)) |> 
+    rename(country = fed)
+```
+
+and again, a qucik table
+
+```{r}
+table_WGM <- count_freq_WGM |> 
+    slice_head(n = 5) |> 
+    gt() |> 
+    cols_label(
+        country = "",
+        number = "Grand Masters \U2640"
+    ) |> 
+    tab_style(
+        style = cell_borders(sides = "all", weight = 0),
+        locations = list(cells_body(), cells_column_labels(), cells_column_spanners(), cells_title())
+    ) |> 
+        tab_options(
+    table.border.top.style = "hidden",
+    table.border.bottom.style = "hidden",
+    table_body.border.top.style = "hidden",
+    table_body.border.bottom.style = "hidden",
+    column_labels.border.top.style = "hidden",
+    column_labels.border.bottom.style = "hidden",
+    row_group.border.top.style = "hidden",
+    row_group.border.bottom.style = "hidden"
+  )
+
+```
+
+
+
+# Plots
+## Join FIDE and world map data
+### Men
+
+```{r}
+map_data_freq_GM <- left_join(world_map, count_freq_GM, by = "country")
+map_data_freq_GM |> 
+   # dplyr::filter(!is.na(number)) |> 
+    View()
+```
+
+### Women
+```{r}
+map_data_freq_WGM <- left_join(world_map, count_freq_WGM, by = "country")
+map_data_freq_WGM |> 
+   # dplyr::filter(!is.na(number)) |> 
+    View()
+```
+
+
+## plot map of male GMs
+
+```{r}
+map_GM <- ggplot(
+    map_data_freq_GM,
+    aes(long, lat, group = group, fill = number)) +
+geom_polygon(color = "grey40", linewidth = 0.1) +
+#scale_fill_viridis_c(option = "plasma", na.value = "grey90") +
+scale_fill_gradient(low = "#FFFFFF", high = "#008f00", na.value = "grey90", name = "") +
+coord_map() +
+theme_minimal() +
+theme(
+    axis.title.x = element_blank(),
+    axis.text.x = element_blank(),
+    axis.title.y = element_blank(),
+    axis.text.y = element_blank()
+    )
+
+map_GM
+
+```
+
+## plot map of female GMs
+
+```{r}
+map_WGM <- ggplot(
+    map_data_freq_WGM,
+    aes(long, lat, group = group, fill = number)) +
+geom_polygon(color = "grey40", linewidth = 0.1) +
+#scale_fill_viridis_c(option = "plasma", na.value = "grey90") +
+scale_fill_gradient(low = "#FFFFFF", high = "#9999CC", na.value = "grey90", name = "", labels = scales::number_format(accuracy = 1)) +
+coord_map() +
+theme_minimal() +
+theme(
+    axis.title.x = element_blank(),
+    axis.text.x = element_blank(),
+    axis.title.y = element_blank(),
+    axis.text.y = element_blank(),
+    plot.caption = element_textbox_simple()
+    ) +
+labs(caption = social_caption)
+
+map_WGM
+```
+
+
+## combined plot
+
+```{r}
+plot_combined <- map_GM /
+map_WGM
+
+plot_combined +
+    plot_annotation(
+        title = 'Grand Masters of Chess around the World',
+        subtitle = 'Global Distribution of male (A) and female (B) Grand Masters in August 2025 \nTidyTuesday Challenge 38/2025',
+        tag_levels = 'A',
+        caption = 'Source: International Chess Federation (FIDE)'
+    )
+```
